@@ -23,22 +23,27 @@ The same class of problem happened to [OpenCode](https://github.com/anomalyco/op
 
 ## What's actually broken in Hermes today
 
-Hermes's OAuth request path (`agent/anthropic_adapter.py`) already does some of the right things — it prepends a Claude Code identity block, renames tool names to the `mcp__` double-underscore form, and sets the OAuth-only beta headers. Two things it's still missing:
+Hermes's OAuth request path (`agent/anthropic_adapter.py`) already does some of the right things — it prepends a Claude Code identity block, renames tool names to the `mcp__` double-underscore form, and sets the OAuth-only beta headers. What it's still missing:
 
 1. **No billing-header fingerprint.** Genuine Claude Code sends a pseudo-header line (`x-anthropic-billing-header: cc_version=...; cc_entrypoint=...; cch=...;`) embedded as the first `system` block on every request — a content-consistency hash reverse-engineered from a decompiled Claude Code binary by the `opencode-anthropic-auth` project. Hermes never sends this at all.
 2. **Incomplete branding sanitization.** Hermes's built-in sanitizer is 4 literal `.replace()` calls. It misses the bare `nousresearch.com` domain (its own help-guidance block ships `https://hermes-agent.nousresearch.com/docs` in every single session, unconditionally), several bare `"Hermes"` mentions across platform hints and the mid-turn steering explanation, and it never touches tool/parameter `description` strings at all — three of which currently ship literal `**Hermes**` mentions.
 
-Neither gap is huge on its own, but Anthropic's classifier only needs one signal to misclassify a request.
+3. **An outdated, wrongly shaped client version.** Hermes reports `user-agent: claude-code/<version>`, where genuine Claude Code sends `claude-cli/<version> (external, cli)`. And unless a `claude` CLI is installed next to Hermes, `<version>` is Hermes's hardcoded `2.1.74`. Anthropic gates newer models on the reported version and rejects old ones with a 400 `claude_code_version_too_old` ("version 2.1.251 or newer is required").
+4. **A mismatched identity.** Hermes prepends the interactive CLI's identity ("You are Claude Code, Anthropic's official CLI for Claude."), while the billing header says `cc_entrypoint=sdk-cli`, whose genuine traffic carries the Agent SDK identity instead.
+
+None of these is huge on its own, but Anthropic's classifier only needs one signal to misclassify a request.
 
 ## How this plugin fixes it
 
 It's a monkey-patch, not a new provider. Hermes's plugin system has no declarative hook for "rewrite an existing native provider's outgoing request" — OAuth providers are wired through hardcoded core files, confirmed by reading `providers/base.py`, `agent/auxiliary_client.py`, and the project's own [Adding Providers](https://hermes-agent.nousresearch.com/docs/developer-guide/adding-providers) docs. So instead of fighting the plugin system, this patches the single confirmed choke point: `agent.anthropic_adapter.build_anthropic_client()`.
 
-On load, the plugin wraps that function. For clients built with a genuine OAuth token (`_is_oauth_token(api_key)` — Claude Pro/Max subscription auth, never plain API keys), it attaches a custom `httpx` transport to the SDK client that, immediately before every `/v1/messages` request goes out on the wire:
+On load, the plugin wraps that function. For clients built with a genuine OAuth token (`_is_oauth_token(api_key)` — Claude Pro/Max subscription auth, never plain API keys), it attaches a custom `httpx` transport to the SDK client that, immediately before each request goes out on the wire:
 
-1. Injects the billing-header fingerprint as `system[0]`.
-2. Extends the branding sanitization to cover the leaks above (anchor-based paragraph removal + targeted phrase replacement, same architecture `opencode-anthropic-auth` uses — see `sanitize.py`).
-3. Sanitizes tool/parameter `description` strings the same way.
+1. Sets the headers genuine Claude Code sends: `user-agent: claude-cli/<version> (external, cli)`, the required OAuth betas, and no `x-api-key`. Adds `?beta=true` to `/v1/messages`.
+2. Lays out `system` as `[billing header, Agent SDK identity, ...rest]`, on `/v1/messages` and `/v1/messages/count_tokens`.
+3. Extends the branding sanitization to cover the leaks above (anchor-based paragraph removal + targeted phrase replacement, same architecture `opencode-anthropic-auth` uses — see `sanitize.py`).
+4. Sanitizes tool/parameter `description` strings the same way.
+5. If Anthropic answers with `claude_code_version_too_old`, starts reporting the version it names and retries that request once.
 
 It never touches message content, tool output, or anything dynamic — only Hermes-authored static prompt/schema text. Plain API-key traffic, AWS Bedrock, and Azure Entra ID clients are completely untouched; the wrap only ever attaches to OAuth clients.
 
@@ -130,12 +135,27 @@ hermes anthropic-oauth-fix status
 ```
 hermes-anthropic-auth
   patch installed: yes
-  example billing header: x-anthropic-billing-header: cc_version=2.1.87.6ff; cc_entrypoint=sdk-cli; cch=4ffc3;
+  reported Claude Code version: 2.1.322 (automatic)
+  user-agent: claude-cli/2.1.322 (external, cli)
+  example billing header: x-anthropic-billing-header: cc_version=2.1.322.xxx; cc_entrypoint=sdk-cli; cch=4ffc3;
   Active for OAuth (Claude Pro/Max) requests only — plain API key traffic is untouched.
 ```
 (Prefix with `docker exec hermes` if running in Docker.)
 
 If you haven't logged in with Claude Pro/Max yet, either run `hermes auth add anthropic --type oauth` from the terminal, or use this plugin's own dashboard login (below) — both write to the same place and both work with the request-sanitizing fix above.
+
+## Reported Claude Code version
+
+Anthropic decides which models a client may use from the Claude Code version it reports, and raises that bar on its own schedule. The plugin reports one version, used for both the `user-agent` and the billing header's `cc_version`:
+
+1. **`ANTHROPIC_CLAUDE_CODE_VERSION`**, if set. It always wins. Use it to unblock a newly gated model without waiting for a plugin release:
+   ```bash
+   export ANTHROPIC_CLAUDE_CODE_VERSION=2.1.400
+   ```
+   (For Docker, add it to the container's environment.) It must be `major.minor.patch`; anything else is logged as an error and ignored. A value older than the bundled one is still used, with a warning, since an old version is exactly what gets rejected. It is read once, at startup, so restart Hermes after changing it. When it is set, automatic adoption (below) is off.
+2. **Otherwise, automatic:** the newest of the bundled version (`2.1.322`), a locally installed `claude` CLI's version (as Hermes detects it), and any minimum Anthropic named in a `claude_code_version_too_old` rejection since Hermes started.
+
+The variable name is the same one `opencode-anthropic-auth` uses, so one setting covers both tools.
 
 ## Web dashboard login
 

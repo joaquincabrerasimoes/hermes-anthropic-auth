@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hermes-anthropic-auth"
-version = "0.1.0"
+version = "0.2.0"
 description = "Fixes Anthropic's false-positive \"out of extra usage\" billing block for Claude Pro/Max OAuth traffic in Hermes Agent"
 readme = "README.md"
 license = "MIT"

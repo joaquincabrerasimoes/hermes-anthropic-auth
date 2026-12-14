@@ -17,6 +17,20 @@ import types
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _isolate_version_state(monkeypatch):
+    """Every test starts with no env override and a fresh version state."""
+    from hermes_anthropic_auth.version import (
+        ANTHROPIC_CLAUDE_CODE_VERSION_ENV_VAR,
+        reset_version_state,
+    )
+
+    monkeypatch.delenv(ANTHROPIC_CLAUDE_CODE_VERSION_ENV_VAR, raising=False)
+    reset_version_state()
+    yield
+    reset_version_state()
+
+
 class FakeTransport:
     """Stand-in for the httpx transport normally on a real SDK client."""
 

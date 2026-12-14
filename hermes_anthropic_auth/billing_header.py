@@ -20,16 +20,17 @@ from __future__ import annotations
 import hashlib
 from typing import Any, Sequence
 
+from .version import CLAUDE_CODE_ENTRYPOINT, CLAUDE_CODE_VERSION
+
 # Reverse-engineered constants — do not change without re-verifying against
 # a decompiled Claude Code binary. These are intentionally identical to the
 # opencode-anthropic-auth TypeScript implementation.
 CCH_SALT = "59cf53e54c78"
 CCH_POSITIONS: tuple[int, ...] = (4, 7, 20)
-DEFAULT_ENTRYPOINT = "sdk-cli"
 
-# Fallback version used only if the caller can't supply a detected one.
-# Matches the last version opencode-anthropic-auth captured/validated against.
-FALLBACK_CLAUDE_CODE_VERSION = "2.1.87"
+# Default for callers that don't pass a version. Real requests always pass the
+# one resolved by ``version.ClaudeCodeVersionState``.
+FALLBACK_CLAUDE_CODE_VERSION = CLAUDE_CODE_VERSION
 
 
 def extract_first_user_message_text(messages: Sequence[dict[str, Any]]) -> str:
@@ -79,7 +80,7 @@ def build_billing_header_value(
     messages: Sequence[dict[str, Any]],
     *,
     version: str = FALLBACK_CLAUDE_CODE_VERSION,
-    entrypoint: str = DEFAULT_ENTRYPOINT,
+    entrypoint: str = CLAUDE_CODE_ENTRYPOINT,
 ) -> str:
     """Build the complete billing header string for insertion into system[0]."""
     text = extract_first_user_message_text(messages)

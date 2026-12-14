@@ -3,7 +3,7 @@
   "label": "Anthropic OAuth",
   "description": "Log in with a Claude Pro/Max subscription and bind the credential to a Hermes profile",
   "icon": "KeyRound",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "tab": {
     "path": "/hermes-anthropic-auth",
     "position": "after:config"

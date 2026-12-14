@@ -33,11 +33,15 @@ Design invariants — violating these reintroduces the bug this plugin exists to
 
 ## `billing_header.py` — don't touch the constants
 
-`CCH_SALT`, `CCH_POSITIONS`, and the hash truncation lengths are reverse-engineered from a decompiled Claude Code binary, ported from `referenceCode/opencode-anthropic-auth/src/cch.ts` (source of truth for the algorithm). `tests/test_billing_header.py` asserts the exact same input/output pairs as that project's `cch.test.ts` — a cross-language correctness proof, not an arbitrary snapshot. If it fails, the algorithm broke; don't edit the test to match new output.
+`CCH_SALT`, `CCH_POSITIONS`, and the hash truncation lengths are reverse-engineered from a decompiled Claude Code binary, ported from `referenceCode/opencode-anthropic-auth-2-main/src/cch.ts` (source of truth for the algorithm). `tests/test_billing_header.py` asserts the exact same input/output pairs as that project's `cch.test.ts` — a cross-language correctness proof, not an arbitrary snapshot. If it fails, the algorithm broke; don't edit the test to match new output.
+
+## `version.py` — the reported Claude Code version
+
+One `ClaudeCodeVersionState` per process feeds both the `user-agent` (`claude-cli/<v> (external, cli)`) and the billing header's `cc_version`; never derive either from anything else, or they can disagree. `ANTHROPIC_CLAUDE_CODE_VERSION` (same name as the reference) is read once and, when valid, is absolute. Bump `CLAUDE_CODE_VERSION` when the reference does (`referenceCode/opencode-anthropic-auth-2-main/src/constants.ts`).
 
 ## `referenceCode/`
 
-Gitignored, not part of this package. It's the TypeScript/Bun OpenCode plugin (`opencode-anthropic-auth`) this project ports its Anthropic-classifier-evasion techniques from. Consult as prior art; never build or import from it.
+Gitignored, not part of this package. It holds two copies of the TypeScript/Bun OpenCode plugin (`opencode-anthropic-auth`): `-main` (v1 line) and `-2-main` (v2 line, the newer one; prefer it), from which this project ports its Anthropic-classifier-evasion techniques. Consult as prior art; never build or import from it.
 
 ## Testing
 
@@ -45,4 +49,4 @@ Gitignored, not part of this package. It's the TypeScript/Bun OpenCode plugin (`
 
 ## Status
 
-Not yet live-verified against a running hermes-agent instance or a real Anthropic OAuth account — unit-tested only (43/43 passing). No git commits yet as of this writing.
+Not yet live-verified against a running hermes-agent instance or a real Anthropic OAuth account — unit-tested only (`pytest tests/`).

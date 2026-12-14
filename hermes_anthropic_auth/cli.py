@@ -7,8 +7,9 @@ without digging through logs.
 
 from __future__ import annotations
 
-from .billing_header import FALLBACK_CLAUDE_CODE_VERSION, build_billing_header_value
+from .billing_header import build_billing_header_value
 from .patch import is_installed
+from .version import ANTHROPIC_CLAUDE_CODE_VERSION_ENV_VAR, format_user_agent, get_version_state
 
 _COMMAND_NAME = "anthropic-oauth-fix"
 
@@ -36,7 +37,7 @@ def _handle(args) -> None:
         text = getattr(args, "text", "") or "hello world test message"
         header = build_billing_header_value(
             [{"role": "user", "content": text}],
-            version=FALLBACK_CLAUDE_CODE_VERSION,
+            version=get_version_state().current(),
         )
         print(header)
         return
@@ -58,8 +59,17 @@ def _print_status() -> None:
         return
     example = build_billing_header_value(
         [{"role": "user", "content": "hello world test message"}],
-        version=FALLBACK_CLAUDE_CODE_VERSION,
+        version=get_version_state().current(),
     )
+    state = get_version_state()
+    version = state.current()
+    source = (
+        f"pinned by {ANTHROPIC_CLAUDE_CODE_VERSION_ENV_VAR}"
+        if state.explicit_override
+        else "automatic"
+    )
+    print(f"  reported Claude Code version: {version} ({source})")
+    print(f"  user-agent: {format_user_agent(version)}")
     print(f"  example billing header: {example}")
     print(
         "  Active for OAuth (Claude Pro/Max) requests only — plain API key "

@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["register", "install", "is_installed", "uninstall"]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 
 def register(ctx) -> None:

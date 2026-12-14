@@ -140,15 +140,15 @@ def _maybe_wrap_client(client, api_key, anthropic_adapter_module) -> None:
     if isinstance(current_transport, OAuthRequestSanitizingTransport):
         return  # already wrapped — defensive, shouldn't normally happen.
 
-    version_provider = getattr(
+    from .version import get_version_state
+
+    # Hermes's detector reports a locally installed `claude` CLI (or its own
+    # stale 2.1.74 fallback); the state only uses it when it is newer than
+    # the bundled version, and ignores it when ANTHROPIC_CLAUDE_CODE_VERSION
+    # is set.
+    detected_provider = getattr(
         anthropic_adapter_module, "_get_claude_code_version", None
     )
-    if version_provider is None:
-        from .billing_header import FALLBACK_CLAUDE_CODE_VERSION
-
-        def version_provider() -> str:  # type: ignore[no-redef]
-            return FALLBACK_CLAUDE_CODE_VERSION
-
     http_client._transport = OAuthRequestSanitizingTransport(
-        current_transport, version_provider=version_provider
+        current_transport, version_state=get_version_state(detected_provider)
     )
