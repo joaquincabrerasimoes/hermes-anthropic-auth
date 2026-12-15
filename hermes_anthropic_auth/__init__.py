@@ -66,20 +66,23 @@ def _install_dashboard_extension() -> None:
     dashboard tab shows up without a separate manual install step.
     """
     import shutil
-    from importlib import resources
+    from pathlib import Path
 
     from .profile_store import _root_hermes_home
 
     target = _root_hermes_home() / "plugins" / "hermes-anthropic-auth" / "dashboard"
 
-    with resources.as_file(resources.files("hermes_anthropic_auth") / "dashboard") as src:
-        from pathlib import Path
-
-        src_path = Path(src)
-        if not src_path.is_dir():
-            logger.debug("hermes-anthropic-auth: no bundled dashboard/ found, skipping")
-            return
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(src_path, target, dirs_exist_ok=True)
+    # Resolve from __file__, not importlib.resources.files("hermes_anthropic_auth"):
+    # Hermes's directory-plugin loader imports this package under an alias
+    # (hermes_plugins.hermes_anthropic_auth__...), so the name
+    # "hermes_anthropic_auth" is not importable there and the lookup fails.
+    src_path = Path(__file__).resolve().parent / "dashboard"
+    if not src_path.is_dir():
+        logger.debug("hermes-anthropic-auth: no bundled dashboard/ found, skipping")
+        return
+    if src_path == target.resolve():
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src_path, target, dirs_exist_ok=True)
 
     logger.info("hermes-anthropic-auth: dashboard extension installed at %s", target)

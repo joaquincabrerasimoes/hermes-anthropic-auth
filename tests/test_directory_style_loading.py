@@ -151,3 +151,30 @@ def test_two_levels_deep_manifest_documents_the_original_bug(tmp_path):
     found = _simulate_scanner_find_plugin_yaml(plugins_dir, max_depth=1)
 
     assert found is None
+
+
+def test_dashboard_self_install_works_when_package_name_is_not_importable(
+    tmp_path, monkeypatch
+):
+    """Regression: Hermes imports a directory plugin under an alias
+    (hermes_plugins.hermes_anthropic_auth__...), so ``hermes_anthropic_auth``
+    itself is not importable there. The old importlib.resources lookup by that
+    name raised, and the dashboard tab never got installed.
+    """
+    module_name = "_test_dirstyle_hermes_anthropic_auth_c"
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes"))
+    try:
+        module = _load_as_directory_plugin(module_name)
+        # Make the canonical name unimportable, as it is inside Hermes.
+        for key in list(sys.modules):
+            if key == "hermes_anthropic_auth" or key.startswith("hermes_anthropic_auth."):
+                monkeypatch.delitem(sys.modules, key)
+        monkeypatch.setitem(sys.modules, "hermes_anthropic_auth", None)
+
+        module._install_dashboard_extension()
+
+        target = tmp_path / "hermes" / "plugins" / "hermes-anthropic-auth" / "dashboard"
+        assert (target / "manifest.json").is_file()
+        assert (target / "plugin_api.py").is_file()
+    finally:
+        _cleanup(module_name)

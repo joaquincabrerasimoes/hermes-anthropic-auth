@@ -1,4 +1,7 @@
 referenceCode/
+# Written by the plugin itself when the whole repo is cloned as
+# ~/.hermes/plugins/hermes-anthropic-auth/ (see _install_dashboard_extension).
+/dashboard/
 
 # Python
 __pycache__/
